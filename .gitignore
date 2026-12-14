@@ -1,0 +1,12 @@
+# Credenciais e sessao — NUNCA no git
+.env
+.vios_session.json
+
+# Saidas do robo (ledger, relatorios com nome e documento de cliente — LGPD)
+output/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
