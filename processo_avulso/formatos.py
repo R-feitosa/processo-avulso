@@ -54,21 +54,24 @@ def data_br(iso):
     return dt.date.fromisoformat(str(iso)[:10]).strftime("%d/%m/%Y")
 
 
-def descricao_tarefa(ficha):
-    """Texto da tarefa no Vios.
+QUEBRA = "\r\n"     # o mesmo que um textarea do navegador envia
 
-    Leva o id curto da ficha de proposito: o Vios bloqueia duas tarefas ABERTAS
-    com a mesma descricao no mesmo cliente, e dois avulsos do mesmo cliente com o
-    mesmo valor e prazo nao podem colidir.
+
+def descricao_tarefa(ficha):
+    """Texto da tarefa — formato "Balanceado" (Roneely, 14/12/2026).
+
+    Uma informacao por linha, sem repetir o que o Vios ja mostra nas colunas
+    Cliente e Data Prevista. A ultima linha leva o id curto da ficha de
+    proposito: o Vios bloqueia duas tarefas ABERTAS com a mesma descricao no
+    mesmo cliente, e dois avulsos do mesmo cliente com o mesmo valor nao podem
+    colidir. IGUAL a Edge Function vios-ficha-avulso do CRM (teste de paridade).
     """
     tipo, _ = tipo_documento(ficha.get("documento"))
-    return " | ".join([
-        f"{ficha.get('produto_nome') or 'Processo Avulso'} - ganho no CRM",
-        f"Cliente: {ficha['nome']}",
-        f"{(tipo or 'documento').upper()}: {doc_formatado(ficha.get('documento'))}",
+    return QUEBRA.join([
+        f"{ficha.get('produto_nome') or 'Processo Avulso'}",
         f"Valor: R$ {valor_br(ficha.get('valor'))}",
-        f"Prazo: {data_br(ficha['prazo'])}",
-        f"Ficha do Vios {str(ficha['id'])[:8]}",
+        f"{(tipo or 'documento').upper()}: {doc_formatado(ficha.get('documento'))}",
+        f"CRM {str(ficha['id'])[:8]}",
     ])
 
 

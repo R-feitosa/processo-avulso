@@ -23,8 +23,7 @@ def test_formatos_basicos():
 
 def test_descricao_leva_dados_da_ficha_e_id_curto():
     d = F.descricao_tarefa(FICHA)
-    assert d == ("Processo Avulso Cível - ganho no CRM | Cliente: ACME COMÉRCIO LTDA | "
-                 "CNPJ: 11.222.333/0001-81 | Valor: R$ 1.500,00 | Prazo: 20/12/2026 | Ficha do Vios 3f2a9c10")
+    assert d == "Processo Avulso Cível\r\nValor: R$ 1.500,00\r\nCNPJ: 11.222.333/0001-81\r\nCRM 3f2a9c10"
 
 
 def test_payload_tarefa_tem_todos_os_campos_decididos():
@@ -78,8 +77,7 @@ def test_descricao_e_corpo_iguais_aos_da_edge_function_do_crm():
     from urllib.parse import urlencode
     f = {"id": "85dace16-1f17-4936-82c3-d07f1c08c0a6", "produto_nome": "Processo Avulso Cível",
          "nome": "JOÃO DA SILVA", "documento": "11222333000181", "valor": 1234.5, "prazo": "2026-12-15"}
-    assert F.descricao_tarefa(f) == ("Processo Avulso Cível - ganho no CRM | Cliente: JOÃO DA SILVA | "
-                                     "CNPJ: 11.222.333/0001-81 | Valor: R$ 1.234,50 | Prazo: 15/12/2026 | "
-                                     "Ficha do Vios 85dace16")
+    assert F.descricao_tarefa(f) == "Processo Avulso Cível\r\nValor: R$ 1.234,50\r\nCNPJ: 11.222.333/0001-81\r\nCRM 85dace16"
     corpo = urlencode(F.payload_tarefa("19575", f), encoding="iso-8859-1", errors="xmlcharrefreplace")
-    assert "form%5Btarefas_nome%5D=Processo+Avulso+C%EDvel+-+ganho+no+CRM+%7C+Cliente%3A+JO%C3O+DA+SILVA" in corpo
+    assert ("form%5Btarefas_nome%5D=Processo+Avulso+C%EDvel%0D%0AValor%3A+R%24+1.234%2C50"
+            "%0D%0ACNPJ%3A+11.222.333%2F0001-81%0D%0ACRM+85dace16&") in corpo

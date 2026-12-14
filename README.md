@@ -34,7 +34,7 @@ flowchart LR
 | 1. Ganho | Comercial, no CRM | Ao marcar GANHO de **Processo Avulso** (simples, Cível ou Trabalhista) no **funil da Eco** (FUNIL B2B), o modal abre a aba **Ficha do Vios**: Valor, Nome, CNPJ **ou** CPF (com dígito verificador) e Prazo. Sem a ficha completa, o ganho não confirma. |
 | 2. Ficha | CRM | A ficha é gravada no negócio (**pendente**) e o CRM chama o envio **na hora**. Se a gravação falhar, o ganho permanece e o negócio mostra o botão **Preencher ficha do Vios**. |
 | 3. Envio | Edge Function (na hora) ou robô (rede de segurança) | Reserva a ficha (**enviando**), procura o cliente no Vios pelo **CNPJ/CPF da ficha**; se não achar, **cadastra**; abre a **tarefa**. Falhou? A ficha fica com **erro** e o motivo; o negócio oferece **Enviar ao Vios** de novo. |
-| 4. Tarefa no Vios | Tayse Pontes | Tipo **AVISO**, data = **prazo da ficha**, descrição com processo, cliente, CNPJ/CPF, valor e prazo. |
+| 4. Tarefa no Vios | Tayse Pontes | Tipo **AVISO**, data = **prazo da ficha**. Descrição uma informação por linha: processo, valor, CNPJ/CPF e o código da ficha (nome e prazo já aparecem nas colunas Cliente e Data Prevista). |
 | 5. Conferência | Robô | Só conta como enviada se o **contador de tarefas do cliente subir 1** (o Vios responde "200 OK" até quando não grava). Marca a ficha como **enviada** no CRM e escreve o relatório. |
 
 ## O que acontece em cada caso
