@@ -69,3 +69,17 @@ def test_motivo_para_pular(mudanca, motivo):
 def test_prazo_vencido():
     assert F.prazo_vencido(FICHA, hoje=dt.date(2026, 12, 21)) is True
     assert F.prazo_vencido(FICHA, hoje=dt.date(2026, 12, 20)) is False
+
+
+def test_descricao_e_corpo_iguais_aos_da_edge_function_do_crm():
+    """Mesmo exemplo de supabase/functions/vios-ficha-avulso/regras_test.ts (repo do CRM).
+    Os dois remetentes tem de escrever a MESMA tarefa: e a descricao que faz o Vios
+    barrar a segunda se a mesma ficha for mandada duas vezes."""
+    from urllib.parse import urlencode
+    f = {"id": "85dace16-1f17-4936-82c3-d07f1c08c0a6", "produto_nome": "Processo Avulso Cível",
+         "nome": "JOÃO DA SILVA", "documento": "11222333000181", "valor": 1234.5, "prazo": "2026-12-15"}
+    assert F.descricao_tarefa(f) == ("Processo Avulso Cível - ganho no CRM | Cliente: JOÃO DA SILVA | "
+                                     "CNPJ: 11.222.333/0001-81 | Valor: R$ 1.234,50 | Prazo: 15/12/2026 | "
+                                     "Ficha do Vios 85dace16")
+    corpo = urlencode(F.payload_tarefa("19575", f), encoding="iso-8859-1", errors="xmlcharrefreplace")
+    assert "form%5Btarefas_nome%5D=Processo+Avulso+C%EDvel+-+ganho+no+CRM+%7C+Cliente%3A+JO%C3O+DA+SILVA" in corpo

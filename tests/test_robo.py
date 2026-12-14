@@ -41,16 +41,26 @@ class ViosFalso:
 
 
 class AtlasFalso:
-    def __init__(self):
-        self.desfechos = []
+    """CRM falso: reserva (como a migracao 030) e guarda os desfechos."""
+    def __init__(self, recusa=None):
+        self.desfechos, self.reservas, self.tokens = [], [], []
+        self.recusa = recusa or {}        # ficha_id -> resposta de reserva recusada
 
-    def gravar_desfecho(self, f, ok, cliente_id=None, erro=None):
-        self.desfechos.append((f["id"], ok, cliente_id, erro))
+    def reservar(self, ficha_id):
+        self.reservas.append(ficha_id)
+        if ficha_id in self.recusa:
+            return self.recusa[ficha_id]
+        return {"ok": True, "token": "tok-" + ficha_id}
+
+    def registrar(self, f, token, ok, cliente_id=None, cliente_novo=None, mensagem=""):
+        assert token == "tok-" + f["id"], "desfecho sem o token da reserva"
+        self.tokens.append(token)
+        self.desfechos.append((f["id"], ok, cliente_id, None if ok else mensagem))
         return True
 
 
-def rodar(fichas, vios, commit=True, ledger=None):
-    atlas, salvos = AtlasFalso(), []
+def rodar(fichas, vios, commit=True, ledger=None, atlas=None):
+    atlas, salvos = atlas or AtlasFalso(), []
     ledger = {} if ledger is None else ledger
     res = processar(fichas, vios, atlas, commit, ledger, salvar=lambda l: salvos.append(dict(l)),
                     hoje=HOJE, log=lambda *_: None)
@@ -61,6 +71,7 @@ def test_dry_run_nao_grava_nada():
     v = ViosFalso()
     res, atlas, ledger, salvos = rodar([ficha()], v, commit=False)
     assert v.cadastrados == [] and v.tarefas == [] and atlas.desfechos == [] and salvos == []
+    assert atlas.reservas == [], "dry-run nao reserva (nao muda nada no CRM)"
     assert res[0]["msg"] == "dry-run: cadastraria o cliente"
 
 
@@ -129,3 +140,26 @@ def test_relatorio_resume_a_rodada():
 def test_erro_do_vios_e_bloqueio_de_duplicata():
     assert Vios.erro_na_resposta("x viosAlert('CPF invalido', 'error')") == "CPF invalido"
     assert Vios.erro_na_resposta("<html>ok</html>") is None
+
+
+def test_ficha_sendo_enviada_pela_tela_e_pulada_sem_tocar_no_vios():
+    """Migracao 030: o CRM ja manda na hora; o robo nunca manda a mesma ficha junto."""
+    atlas = AtlasFalso(recusa={"aaaaaaaa-0000": {"ok": False, "motivo": "em_envio",
+                                                 "mensagem": "Esta ficha ja esta sendo enviada ao Vios"}})
+    v = ViosFalso(existentes={"11222333000181": "19575"})
+    res, atlas, ledger, salvos = rodar([ficha()], v, atlas=atlas)
+    assert v.tarefas == [] and v.cadastrados == [] and atlas.desfechos == [] and salvos == []
+    assert res[0]["ok"] is None and "sendo enviada" in res[0]["msg"]
+
+
+def test_desfecho_sempre_com_o_token_da_reserva():
+    v = ViosFalso(existentes={"11222333000181": "19575"})
+    _, atlas, _, _ = rodar([ficha(), ficha(i="bbbbbbbb-0000", doc="52998224725")], v)
+    assert atlas.reservas == ["aaaaaaaa-0000", "bbbbbbbb-0000"]
+    assert atlas.tokens == ["tok-aaaaaaaa-0000", "tok-bbbbbbbb-0000"]
+
+
+def test_negocio_reaberto_nem_reserva():
+    v = ViosFalso()
+    _, atlas, _, _ = rodar([ficha(negocios={"status": "aberto"})], v)
+    assert atlas.reservas == []

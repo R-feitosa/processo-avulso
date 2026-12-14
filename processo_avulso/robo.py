@@ -2,12 +2,18 @@
 """
 A rodada: fichas pendentes do CRM -> cliente + tarefa no Vios.
 
+Desde a migracao 030 o CRM manda a ficha NA HORA do ganho (Edge Function
+vios-ficha-avulso). Esta rodada e a rede de seguranca: pega o que ficou
+pendente, deu erro ou teve a reserva abandonada.
+
 Para cada ficha (decisoes de 14/12/2026, ver config.py):
-  1. Ja esta no ledger?  -> nao reenvia (so acerta o status no CRM).
-  2. Deve ser pulada?    -> negocio excluido/reaberto, ficha incompleta.
-  3. Cliente pelo CPF/CNPJ da ficha; nao achou -> cadastra.
-  4. Tarefa AVISO para TAYSE PONTES, data = prazo, confirmada pelo contador.
-  5. Ledger gravado NA HORA e desfecho gravado na ficha do CRM.
+  1. Deve ser pulada?    -> negocio excluido/reaberto, ficha incompleta.
+  2. (commit) RESERVA a ficha no CRM. Ja enviada ou sendo enviada pela tela
+     agora -> pula: os dois remetentes nunca mandam a mesma ficha juntos.
+  3. Ja esta no ledger?  -> nao reenvia (so acerta o status no CRM).
+  4. Cliente pelo CPF/CNPJ da ficha; nao achou -> cadastra.
+  5. Tarefa AVISO para TAYSE PONTES, data = prazo, confirmada pelo contador.
+  6. Ledger gravado NA HORA e desfecho gravado com o token da reserva.
 
 DRY-RUN por padrao: faz login e procura o cliente (so leitura), mostra o que
 enviaria e nao grava nada — nem no Vios, nem no CRM.
@@ -44,21 +50,36 @@ def processar(fichas, vios, atlas, commit, ledger, salvar=salvar_ledger, hoje=No
         resultados.append(r)
         log(f"\n-- ficha {r['ficha']} · {r['nome']} · {r['documento']} · prazo {r['prazo']}")
 
-        if fid in ledger:
-            r.update(ok=True, cliente=ledger[fid].get("cliente_id"), msg="ja enviada antes (ledger)")
-            if commit:
-                atlas.gravar_desfecho(f, True, r["cliente"])
-            log(f"   {r['msg']} — cliente {r['cliente']}")
-            continue
-
         pular = F.motivo_para_pular(f)
         if pular:
             r.update(ok=None, msg=f"pulada: {pular}")
             log(f"   {r['msg']}")
             continue
 
+        token = None
+        if commit:
+            try:
+                reserva = atlas.reservar(fid)
+            except Exception as e:
+                r.update(ok=False, msg=f"reserva no CRM falhou: {e}")
+                log(f"   ERRO: {r['msg']}")
+                continue
+            if not reserva.get("ok"):
+                r.update(ok=None, msg=f"pulada: {reserva.get('mensagem') or reserva.get('motivo')}")
+                log(f"   {r['msg']}")
+                continue
+            token = reserva["token"]
+
+        if fid in ledger:
+            r.update(ok=True, cliente=ledger[fid].get("cliente_id"), msg="ja enviada antes (ledger)")
+            if commit:
+                atlas.registrar(f, token, True, r["cliente"], None, r["msg"])
+            log(f"   {r['msg']} — cliente {r['cliente']}")
+            continue
+
         aviso = " (atencao: prazo ja vencido, a tarefa entra atrasada)" if F.prazo_vencido(f, hoje) else ""
         cid = None              # nunca herdar o cliente da ficha anterior
+        novo = None
         try:
             cid, rotulo = vios.achar_cliente(f["documento"])
             log(f"   cliente no Vios: {('#' + cid + ' ' + rotulo) if cid else 'nao existe — sera cadastrado'}")
@@ -67,6 +88,7 @@ def processar(fichas, vios, atlas, commit, ledger, salvar=salvar_ledger, hoje=No
                                            else "dry-run: cadastraria o cliente") + aviso)
                 log(f"   (dry-run) tarefa: {F.descricao_tarefa(f)}{aviso}")
                 continue
+            novo = not cid
             if not cid:
                 cid, rotulo = vios.cadastrar_cliente(f)
                 log(f"   cliente cadastrado: #{cid}")
@@ -82,7 +104,7 @@ def processar(fichas, vios, atlas, commit, ledger, salvar=salvar_ledger, hoje=No
             ledger[fid] = {"cliente_id": r["cliente"], "negocio_id": str(f.get("negocio_id")),
                            "quando": dt.datetime.now().isoformat(timespec="seconds")}
             salvar(ledger)       # NA HORA: e a trava contra tarefa duplicada
-        atlas.gravar_desfecho(f, ok, r["cliente"], None if ok else msg)
+        atlas.registrar(f, token, ok, r["cliente"], novo, f"{f.get('nome', '')}: {msg} (Robo Mac mini)")
     return resultados
 
 

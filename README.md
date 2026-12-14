@@ -1,7 +1,13 @@
 # Processo Avulso → Vios
 
-Robô do R. Feitosa Group que leva o **ganho de Processo Avulso** do CRM para o **Vios Jurídico**: acha ou cadastra o
-cliente e abre uma **tarefa de AVISO para a Tayse Pontes** dentro da ficha do cliente — sem processo, sem digitação.
+Leva o **ganho de Processo Avulso** do CRM para o **Vios Jurídico**: acha ou cadastra o cliente e abre uma **tarefa de
+AVISO para a Tayse Pontes** dentro da ficha do cliente — sem processo, sem digitação.
+
+> **Desde 14/12/2026 o envio é IMEDIATO**, no molde do RF OPS: ao dar o ganho, o CRM chama a Edge Function
+> `vios-ficha-avulso` (repo `crm-rfeitosa`, `supabase/functions/vios-ficha-avulso`, migração **030**), que faz tudo
+> isto na hora. **Este robô virou a rede de segurança**: pega o que ficou pendente, deu erro ou teve o envio
+> interrompido. Os dois escrevem a **mesma** tarefa (descrição e campos iguais, conferidos por teste dos dois lados) e
+> **nunca mandam a mesma ficha ao mesmo tempo**: quem vai enviar reserva a ficha no CRM primeiro.
 
 ## O processo, de ponta a ponta
 
@@ -11,8 +17,11 @@ flowchart LR
   B -- não --> Z[Ganho segue<br/>como sempre]
   B -- sim --> C[Ficha do Vios no modal:<br/>Valor · Nome · CNPJ/CPF · Prazo]
   C --> D[(crm.negocio_ficha_vios<br/>status: pendente)]
-  D --> E[Robô — todo dia 23:40<br/>Mac mini]
-  E --> F{Cliente existe no Vios<br/>pelo CNPJ/CPF?}
+  D --> E1[Na hora: Edge Function<br/>vios-ficha-avulso]
+  D -. sobrou pendente/erro .-> E2[Rede de segurança:<br/>robô no Mac mini]
+  E1 --> R[Reserva a ficha<br/>status: enviando]
+  E2 --> R
+  R --> F{Cliente existe no Vios<br/>pelo CNPJ/CPF?}
   F -- não --> G[Cadastra o cliente<br/>com nome + documento]
   F -- sim --> H
   G --> H[Tarefa AVISO · Tayse Pontes<br/>data = prazo da ficha]
@@ -23,8 +32,8 @@ flowchart LR
 | Etapa | Quem | O que acontece |
 |---|---|---|
 | 1. Ganho | Comercial, no CRM | Ao marcar GANHO de **Processo Avulso** (simples, Cível ou Trabalhista) no **funil da Eco** (FUNIL B2B), o modal abre a aba **Ficha do Vios**: Valor, Nome, CNPJ **ou** CPF (com dígito verificador) e Prazo. Sem a ficha completa, o ganho não confirma. |
-| 2. Ficha | CRM | A ficha fica gravada no negócio como **pendente**. Se a gravação falhar, o ganho permanece e o negócio mostra o botão **Preencher ficha do Vios**. Dá para corrigir a ficha até ela ser enviada. |
-| 3. Robô | Mac mini, 23:40 | Lê as fichas pendentes e, para cada uma: procura o cliente no Vios pelo **CNPJ/CPF da ficha**; se não achar, **cadastra**; abre a **tarefa**. |
+| 2. Ficha | CRM | A ficha é gravada no negócio (**pendente**) e o CRM chama o envio **na hora**. Se a gravação falhar, o ganho permanece e o negócio mostra o botão **Preencher ficha do Vios**. |
+| 3. Envio | Edge Function (na hora) ou robô (rede de segurança) | Reserva a ficha (**enviando**), procura o cliente no Vios pelo **CNPJ/CPF da ficha**; se não achar, **cadastra**; abre a **tarefa**. Falhou? A ficha fica com **erro** e o motivo; o negócio oferece **Enviar ao Vios** de novo. |
 | 4. Tarefa no Vios | Tayse Pontes | Tipo **AVISO**, data = **prazo da ficha**, descrição com processo, cliente, CNPJ/CPF, valor e prazo. |
 | 5. Conferência | Robô | Só conta como enviada se o **contador de tarefas do cliente subir 1** (o Vios responde "200 OK" até quando não grava). Marca a ficha como **enviada** no CRM e escreve o relatório. |
 
@@ -48,7 +57,8 @@ flowchart LR
 - Cliente procurado pelo **CNPJ/CPF da ficha**, como nos robôs do CRM; não achou, cadastra.
 - Tarefa: **AVISO** (id 22), responsável **TAYSE PONTES** (id 3), data = **prazo da ficha**.
 
-**Premissas a confirmar:** cliente novo no escritório **Sobral/CE**; tarefa **sem grupo**; rodada diária às **23:40**.
+**Premissas a confirmar:** cliente novo no escritório **Sobral/CE**; tarefa **sem grupo**; rodada de rede de
+segurança às **23:40** (opcional desde o envio imediato).
 
 ## Instalação no Mac mini
 
@@ -88,6 +98,8 @@ para o git (tem nome e documento de cliente — LGPD).
 - **Ledger** (`output/ledger_fichas.json`) gravado no instante seguinte a cada tarefa: o Vios não deduplica e o perfil
   do robô não pode apagar.
 - **Uma rodada por vez** (`output/.rodando`).
+- **Reserva no CRM antes de tocar no Vios** (migração 030): ficha já enviada ou sendo enviada pela tela é pulada; o
+  desfecho só grava com o token da reserva. Reserva abandonada vence em 10 minutos.
 - **Credenciais só no `.env`**, nunca em log, relatório ou commit. O robô usa a service_role apenas na tabela das fichas.
 - Corpo dos formulários em **ISO-8859-1** (padrão do Vios): nomes acentuados saem corretos.
 
